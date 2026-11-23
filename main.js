@@ -363,10 +363,14 @@
 
           var tl = gsap.timeline({
             onComplete: function () {
+              // moving the page off the cube pauses its clips: the ones playing now start again after the move, not only
+              // the ones that played when the cube began (/work's hero and list start theirs during the turn and stood
+              // still after it on an iPhone, Rimbo 2026-11-23)
+              var live = playingVideos(next).filter(function (v) { return started.nextVideos.indexOf(v) < 0; });
               parent.insertBefore(next, stage);
               stage.remove();
               gsap.set(next, { clearProps: 'all' });
-              playVideos(started.nextVideos);
+              playVideos(started.nextVideos.concat(live));
               finishCube(started);
               resolve();
             }
@@ -466,11 +470,12 @@
     if (old) old.htmlClasses.forEach(function (name) { current.classList.add(name); });
     parent.insertBefore(current, sibling);
     playVideos(oldVideos);
-    return { old: old, stale: stale, next: next, nextClasses: nextClasses, nextVideos: playingVideos(next), scrollY: scrollY };
+    return { old: old, current: current, stale: stale, next: next, nextClasses: nextClasses, nextVideos: playingVideos(next), scrollY: scrollY };
   }
 
   // The cube has landed: the old page and its CSS go
   function finishCube(started) {
+    releaseClips(started.current);
     started.stale.forEach(function (el) { el.remove(); });
     closePage(started.old);
     var root = document.documentElement;
@@ -1488,12 +1493,21 @@
     return new Promise(function (resolve) { tl.call(resolve, null, 'pageReady'); });
   }
 
+  // The old page's clips let go of their files as the page goes. A <video> taken out of the page keeps its player (and
+  // on an iPhone one of its few hardware decoders) until the browser cleans up, whenever that is: after the home's dial,
+  // /work's clips then had none left and stood still until a refresh (Rimbo's iPhone, home -> menu -> Work, 2026-11-23).
+  function releaseClips(root) {
+    qsa('video', root).forEach(function (v) {
+      try { v.pause(); v.removeAttribute('src'); qsa('source', v).forEach(function (s) { s.removeAttribute('src'); }); v.load(); } catch (e) {}
+    });
+  }
+
   // The fade's moment between two pages: old page out, new page in place and running
   function swapPage(data) {
     var next = data.next.container;
     var doc = barba.dom.toDocument(data.next.html);
     if (linkHash && !location.hash) history.replaceState(history.state, '', location.href + linkHash); // Barba drops the anchor from the address
-    if (data.current.container) data.current.container.remove();
+    if (data.current.container) { releaseClips(data.current.container); data.current.container.remove(); }
     closePage(leavePage());
     syncHead(doc).forEach(function (el) { el.remove(); });
     resetPage(next);
