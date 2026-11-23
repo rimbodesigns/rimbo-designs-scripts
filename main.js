@@ -1127,6 +1127,16 @@
     clone.style.height = m.height;
     clone.style.transform = 'none';
     clone.style.visibility = ''; // the real ticket hides while its copies are out
+    // the copies show the very file the ticket already shows. As clones of a lazy image with a srcset they could wait to
+    // load or pick another size, and tore without the photo for 0.4 s on a phone
+    var imgs = qsa('img', pass);
+    qsa('img', clone).forEach(function (img, i) {
+      var was = imgs[i] && (imgs[i].currentSrc || imgs[i].src);
+      img.loading = 'eager';
+      if (!was) return;
+      img.removeAttribute('srcset'); img.removeAttribute('sizes');
+      img.src = was;
+    });
     var inner = qs(kind === 'main' ? '.pass_main' : '.pass_stub', clone);
     if (kind === 'stub' && m.lift) inner.style.transform = m.lift;
     var shade = tearEl('tear_shade', inner);
@@ -1463,7 +1473,7 @@
       window.requestAnimationFrame(function () { window.requestAnimationFrame(go); });
     }
     Promise.all(qsa('img', stage).map(function (img) { return img.decode ? img.decode().catch(function () {}) : null; })).then(start);
-    browserTimeout(start, 400); // never longer than this
+    browserTimeout(start, 700); // never longer than this (400 ms was too short for a phone: the copies tore without their photo)
   }
 
   // The plain fade: for the back and forward buttons, anchors and reduced motion, where the page has to land somewhere else than its top
