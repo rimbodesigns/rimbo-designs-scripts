@@ -317,5 +317,5 @@ textarea.calc_edit::placeholder { color: var(--muted); opacity: .6; }
 /* Under the pages, on the right of "Every page includes": "3 pages · €2,800", small and grey */
 .calc_included_sum { margin-left: auto; flex: none; font: 12px/1.45 var(--mono); font-variant-numeric: tabular-nums; color: var(--muted); white-space: nowrap; }
 .calc_included_text { flex: 1 1 auto; min-width: 0; }
-.calc_included_text .calc_info { display: inline-flex; vertical-align: -3px; margin-left: 6px; }
+.calc_included_text .calc_info { display: inline-block; vertical-align: -3px; margin-left: 6px; } /* inline-block keeps the "i" centred (inline-flex broke it) */
 .calc_included { gap: 16px; }
