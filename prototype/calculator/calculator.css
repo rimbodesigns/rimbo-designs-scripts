@@ -306,3 +306,7 @@ textarea.calc_edit::placeholder { color: var(--muted); opacity: .6; }
 .calc_run_list li { display: flex; justify-content: space-between; gap: 12px; padding: 6px 0; border-top: 1px solid var(--line); color: var(--muted); }
 .calc_run_list li span:last-child { color: var(--text); font: 12px/1.45 var(--mono); white-space: nowrap; text-align: right; }
 .calc_run_note { margin: 8px 0 0; font-size: 12px; color: var(--muted); opacity: .75; }
+
+/* Rimbo's view only: Returning client (no Brand foundation, no minimum), under the header fields. 2026-12-08 */
+.calc_ret { margin: -24px 0 32px; border: 0; }
+.calc_ret .calc_rec { font-size: 10px; }

@@ -23,6 +23,8 @@
       timeline: "Based on your choices: from about {n} weeks, kickoff to launch",
       payment: "50% to start, 50% at launch. Payment plans possible.",
       knowTitle: "Good to know",
+      returning: "Returning client",
+      returningAlt: "No Brand foundation and no minimum",
       runningTitle: "Running costs",
       runningNote: "Paid to the platforms, not to me. Excl. VAT.",
 
@@ -424,7 +426,7 @@
       (t.parts || []).forEach(function (p) { byId[p.id] = p; partOf[p.id] = t.id; });
     });
 
-    var state = { pages: { simple: 0, medium: 0, complex: 0, cms: 0 }, brandOn: false, brandTouched: false, toggles: {}, hours: {}, touched: {}, note: "" };
+    var state = { pages: { simple: 0, medium: 0, complex: 0, cms: 0 }, brandOn: false, brandTouched: false, toggles: {}, hours: {}, touched: {}, note: "", returning: false };
     CONFIG.toggles.forEach(function (t) { if (t.hourly) state.hours[t.id] = t.levels[t.start].hours; });
     // A part counts only while the switch that opens it is on
     function parentOn(id) { var p = partOf[id]; return !p || (p === "brand" ? state.brandOn : !!state.toggles[p]); }
@@ -522,7 +524,8 @@
       var out = [];
       function line(label, sum) { if (sum) out.push([label, sum]); }
       // Branding includes the foundation: it's in every project, so the page starts at its price
-      line(CONFIG.brand.label, CONFIG.brand.foundation.price + (state.brandOn ? brandSum() : 0));
+      // A returning client (Rimbo's switch in ?make): no Brand foundation, it was done in the first project
+      line(CONFIG.brand.label, (state.returning ? 0 : CONFIG.brand.foundation.price) + (state.brandOn ? brandSum() : 0));
       line("Website", CONFIG.pages.reduce(function (a, p) { return a + state.pages[p.id] * p.price; }, 0));
       CONFIG.groups.forEach(function (g) {
         line(g.line || g.legend, CONFIG.toggles.reduce(function (a, t) { return a + (t.group === g.id && !t.pct && state.toggles[t.id] ? priceOf(t) : 0); }, 0));
@@ -536,7 +539,7 @@
 
     // The rough timeline: the hidden weeks of everything that's on, rounded to whole weeks (CONFIG.weeks)
     function weeksTotal() {
-      var W = CONFIG.weeks || {}, w = (W.base || 0) + (W.foundation || 0);
+      var W = CONFIG.weeks || {}, w = (W.base || 0) + (state.returning ? 0 : (W.foundation || 0));
       CONFIG.pages.forEach(function (p) { w += state.pages[p.id] * (W[p.id] || 0); });
       if (state.brandOn) CONFIG.brand.items.forEach(function (t) { if (state.toggles[t.id]) w += W[t.id] || 0; });
       CONFIG.toggles.forEach(function (t) {
@@ -733,7 +736,7 @@
 
     function buildBranding() {
       var B = CONFIG.brand, box = $("branding");
-      box.appendChild(makeFixed(B.foundation));
+      var found = makeFixed(B.foundation); found.id = "calc-foundation-row"; box.appendChild(found);
       var parent = makeItem({ id: "brand", label: B.label, info: B.info }, "", function () {
         state.brandOn = !state.brandOn;
         if (state.brandOn && !state.brandTouched) { B.preset.forEach(function (id) { state.toggles[id] = true; }); state.brandTouched = true; }
@@ -902,7 +905,7 @@
 
       root.querySelectorAll(".calc_toggle").forEach(function (s) {
         var id = s.dataset.id;
-        s.setAttribute("aria-checked", String(id === "brand" ? state.brandOn : !!state.toggles[id]));
+        s.setAttribute("aria-checked", String(id === "brand" ? state.brandOn : id === "returning" ? state.returning : !!state.toggles[id]));
       });
       reveal($("brand-subs"), state.brandOn);
       var parentSwitch = root.querySelector('.calc_toggle[data-id="brand"]');
@@ -932,11 +935,12 @@
         $("price-" + t.id).textContent = on ? "+" + eur(priceOf(t)) : eur(t.hourly) + " / hour";
       });
 
-      var r = calc(), reached = r.scope >= CONFIG.minimum;
+      var r = calc(), reached = state.returning || r.scope >= CONFIG.minimum; // a returning client has no minimum
+      reveal($("foundation-row"), !state.returning);
       $("total-label").textContent = reached ? CONFIG.totalLabel.reached : CONFIG.totalLabel.below;
       setTotal(eur(r.shown), instant === true);
       if (ball) ball.set(r.shown, CONFIG.minimum);
-      $("time").textContent = CONFIG.copy.timeline.replace("{n}", weeksTotal());
+      var wk = weeksTotal(); $("time").textContent = CONFIG.copy.timeline.replace("{n} weeks", wk === 1 ? "1 week" : wk + " weeks");
       fillRunning();
 
       // Under the minimum: a bar that fills as the scope grows, gone once the minimum is reached
@@ -968,8 +972,10 @@
     // Personal links: the address bar always holds the current version, so a reload keeps it
     function shareData() {
       // v 3: Members base + new parts, Webshop parts, a = the custom-app note. x: the prices of today, so this proposal keeps them
-      if (mode === "make") return { v: 3, n: $("make-name").value.trim(), m: $("make-line").value.trim(), d: today(), x: priceList(CONFIG), r: snap() };
+      // ret: 1 = a returning client (no Brand foundation, no minimum). Rimbo's choice, the lead can't change it
+      if (mode === "make") { var mk = { v: 3, n: $("make-name").value.trim(), m: $("make-line").value.trim(), d: today(), x: priceList(CONFIG), r: snap() }; if (state.returning) mk.ret = 1; return mk; }
       var o = { v: 3, n: share.n, m: share.m, r: share.r }, s = snap();
+      if (share.ret) o.ret = 1;
       if (share.d) o.d = share.d;
       if (share.x) o.x = share.x;
       if (!sameSnap(s, share.r)) o.c = s;
@@ -1061,6 +1067,14 @@
         if (share) { name.value = share.n || ""; line.value = share.m || ""; }
         $("title").textContent = ""; $("title").appendChild(name);
         $("lede").textContent = ""; $("lede").appendChild(line);
+        // Only in Rimbo's view: a follow-up project for an existing client
+        var ret = el("div", "calc_item calc_ret"), retRow = el("div", "calc_item_row");
+        var retSw = el("button", "calc_toggle"); retSw.type = "button"; retSw.setAttribute("role", "switch"); retSw.dataset.id = "returning";
+        retSw.appendChild(el("span", "calc_switch")); retSw.appendChild(el("span", "calc_label", C.returning));
+        retSw.addEventListener("click", function () { state.returning = !state.returning; render(); });
+        retRow.appendChild(retSw); retRow.appendChild(el("span", "calc_rec", C.returningAlt));
+        retRow.addEventListener("click", function (e) { if (!e.target.closest("button")) retSw.click(); });
+        ret.appendChild(retRow); $("lede").after(ret);
         [name, line].forEach(function (f) { f.addEventListener("input", function () { f.removeAttribute("aria-invalid"); syncShare(); }); });
         setBtn(cta, C.makeCta, C.makeCtaAlt);
       } else {
@@ -1132,7 +1146,7 @@
     buildPages();
     buildToggles();
     root.setAttribute("data-mode", mode);
-    if (share) applySnap(share.c || share.r);
+    if (share) { applySnap(share.c || share.r); state.returning = !!share.ret; }
     if (mode === "none") setupNone(); else setupShare();
     setupUndo();
     if (preview) {
