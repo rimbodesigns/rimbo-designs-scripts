@@ -898,9 +898,14 @@
 
     var ball = null;
     function render(instant) {
+      // Under the pages, quietly: how many and what they add up to (Rimbo, 2026-12-08: "where the price is coming from")
+      var nPages = CONFIG.pages.reduce(function (a, p) { return a + state.pages[p.id]; }, 0);
+      var sumPages = CONFIG.pages.reduce(function (a, p) { return a + state.pages[p.id] * p.price; }, 0);
+      $("pages-sum").textContent = nPages ? nPages + (nPages === 1 ? " page" : " pages") + " · " + eur(sumPages) : "";
       CONFIG.pages.forEach(function (p) {
         $("n-" + p.id).textContent = state.pages[p.id];
         $("page-price-" + p.id).classList.toggle("is-on", state.pages[p.id] > 0);
+        $("page-price-" + p.id).closest(".calc_row").classList.toggle("is-zero", !state.pages[p.id]); // at 0 the stepper goes quiet too
       });
 
       root.querySelectorAll(".calc_toggle").forEach(function (s) {
@@ -1137,8 +1142,11 @@
     // At the bottom of the Website box: what every page includes, with its (i)
     function buildIncluded() {
       var I = CONFIG.included, p = $("included");
-      p.appendChild(el("span", "calc_label", I.line));
-      p.appendChild(addInfo("included", I.title, I.text, p));
+      var txt = el("span", "calc_included_text"); // the sentence and its (i) wrap together, the total stays on the right
+      txt.appendChild(el("span", "calc_label", I.line));
+      txt.appendChild(addInfo("included", I.title, I.text, p));
+      p.appendChild(txt);
+      var sum = el("span", "calc_included_sum"); sum.id = "calc-pages-sum"; p.appendChild(sum);
     }
 
     buildIncluded();

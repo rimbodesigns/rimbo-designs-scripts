@@ -310,3 +310,12 @@ textarea.calc_edit::placeholder { color: var(--muted); opacity: .6; }
 /* Rimbo's view only: Returning client (no Brand foundation, no minimum), under the header fields. 2026-12-08 */
 .calc_ret { margin: -24px 0 32px; border: 0; }
 .calc_ret .calc_rec { font-size: 10px; }
+
+/* Page rows at 0: the stepper as quiet as the price, so a picked row stands out. Hover or focus wakes it. 2026-12-08 */
+.calc_row.is-zero .calc_stepper { opacity: .45; transition: opacity .2s; }
+.calc_row.is-zero:hover .calc_stepper, .calc_row.is-zero .calc_stepper:focus-within { opacity: 1; }
+/* Under the pages, on the right of "Every page includes": "3 pages · €2,800", small and grey */
+.calc_included_sum { margin-left: auto; flex: none; font: 12px/1.45 var(--mono); font-variant-numeric: tabular-nums; color: var(--muted); white-space: nowrap; }
+.calc_included_text { flex: 1 1 auto; min-width: 0; }
+.calc_included_text .calc_info { display: inline-flex; vertical-align: -3px; margin-left: 6px; }
+.calc_included { gap: 16px; }
