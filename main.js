@@ -4836,52 +4836,65 @@
     go(true);
   }
 
-  function rdPostRefresh() {
-    if (window.Webflow && Webflow.env && Webflow.env('editor') !== undefined) return;
-    var container = qs('.post_intro .post_intro-container');
-    var h1 = qs('.post_intro .post_title');
-    if (!container || !h1 || document.documentElement.classList.contains('rf')) return;
-    document.documentElement.classList.add('rf');
+  // The top of the post (hero, title in words, "In this article"), built from the template's own elements.
+  // ONE SOURCE, TWO PLACES: tools/post-head.js copies this function into the head code of the Blog posts template, because
+  // only the head runs before the first paint. Built here, after the page was on screen, everything jumped and the title
+  // came seconds late on a phone (Google 69, 2026-12-24). After a change here: run that tool and paste its output there.
+  // So nothing from the rest of this file in here. main.js itself builds only when the head hasn't: after a page transition.
+  // card = the article's card image, the same picture as the cover at 1200 px: phones get that one
+  function rdPostBuild(card) {
+    var d = document, root = d.documentElement;
+    function q(s, r) { return (r || d).querySelector(s); }
+    function el(tag, cls) { var e = d.createElement(tag); e.className = cls; return e; }
+    var container = q('.post_intro .post_intro-container'), h1 = q('.post_intro .post_title');
+    if (!container || !h1) return false;
+    root.classList.add('rf');
     var nl = /^\/nl(\/|$)/.test(location.pathname); // Dutch posts: the reading words in Dutch, the rest of the design the same
 
-
-    var grain = document.createElement('div');
-    grain.className = 'grain rf-grain';
+    var grain = el('div', 'grain rf-grain');
     grain.setAttribute('aria-hidden', 'true');
-    var page = qs('.main-wrapper');
-    (page || document.body).insertBefore(grain, (page || document.body).firstChild);
+    var page = q('.main-wrapper') || d.body;
+    page.insertBefore(grain, page.firstChild);
+
+    // the cover: loads first, not when it is almost on screen
+    var cover = q('.post_cover');
+    if (cover) {
+      cover.setAttribute('fetchpriority', 'high');
+      if (card) {
+        cover.sizes = '(max-width: 767px) 400px, 1024px';
+        cover.srcset = card + ' 1200w, ' + cover.getAttribute('src') + ' 1920w';
+      }
+      cover.loading = 'eager';
+    }
 
     // ---- hero
-    var cat = qs('.post_categories .post_category');
+    var cat = q('.post_categories .post_category');
     var category = cat ? cat.textContent.trim() : '';
-    var eyebrow = document.createElement('div');
-    eyebrow.className = 'rf-eyebrow rf-hero-eyebrow';
-    eyebrow.innerHTML = '<span class="rf-dot"></span>';
-    var eyebrowText = document.createElement('span');
-    eyebrowText.className = 'rf-eb';
+    var eyebrow = el('div', 'rf-eyebrow rf-hero-eyebrow');
+    var eyebrowText = el('span', 'rf-eb');
     eyebrowText.textContent = (nl ? 'Artikel' : 'Article') + (category ? ' · ' + category : '');
+    eyebrow.appendChild(el('span', 'rf-dot'));
     eyebrow.appendChild(eyebrowText);
 
     // the summary is a lead paragraph, not a second heading above the article (one H1, then the article's H2s)
-    var summary = qs('.post_intro .summary');
-    var summaryHeading = summary && qs('h2.post_summary-heading', summary);
+    var summary = q('.post_intro .summary');
+    var summaryHeading = summary && q('h2.post_summary-heading', summary);
     if (summaryHeading) {
-      var lead = document.createElement('p');
-      Array.prototype.slice.call(summaryHeading.attributes).forEach(function (a) { lead.setAttribute(a.name, a.value); }); // keeps the Webflow entrance (data-w-id)
+      var lead = d.createElement('p');
+      [].slice.call(summaryHeading.attributes).forEach(function (a) { lead.setAttribute(a.name, a.value); }); // keeps the Webflow entrance (data-w-id)
       while (summaryHeading.firstChild) lead.appendChild(summaryHeading.firstChild);
       summaryHeading.parentNode.replaceChild(lead, summaryHeading);
     }
 
-    var author = qs('.rl_blogpost1_content-top');
-    var hero = document.createElement('div'); hero.className = 'rf-hero';
-    var main = document.createElement('div'); main.className = 'rf-hero__main';
-    var side = document.createElement('aside'); side.className = 'rf-hero__side'; side.setAttribute('aria-label', nl ? 'Over dit artikel' : 'About this article');
+    var author = q('.rl_blogpost1_content-top');
+    var hero = el('div', 'rf-hero'), main = el('div', 'rf-hero__main'), side = el('aside', 'rf-hero__side');
+    side.setAttribute('aria-label', nl ? 'Over dit artikel' : 'About this article');
     main.appendChild(eyebrow); main.appendChild(h1); if (summary) main.appendChild(summary);
     if (author) side.appendChild(author);
 
-    // the sections, with the ruler's short names; open next to the title, folded below 992px
-    var article = qs('.post_richtext');
-    var sections = article ? qsa('h2', article).filter(function (h) { return h.textContent.trim() && h.textContent.indexOf('{skip}') === -1; }) : [];
+    // the sections, with the ruler's short names; open next to the title, folded below 1200px
+    var article = q('.post_richtext');
+    var sections = article ? [].slice.call(article.querySelectorAll('h2')).filter(function (h) { return h.textContent.trim() && h.textContent.indexOf('{skip}') === -1; }) : [];
 
     // the closing "Questions? Let's talk" section makes way for the project block below the article
     var last = sections[sections.length - 1];
@@ -4891,49 +4904,81 @@
       sections.pop();
     }
     if (sections.length > 1) {
-      var toc = document.createElement('details');
-      toc.className = 'rf-toc';
-      toc.innerHTML = '<summary class="rf-eyebrow">' + (nl ? 'In dit artikel' : 'In this article') + '</summary><ol></ol>';
-      var ol = qs('ol', toc);
-      var used = {};
+      var toc = el('details', 'rf-toc'), fold = d.createElement('summary'), ol = d.createElement('ol'), used = {};
+      fold.className = 'rf-eyebrow';
+      fold.textContent = nl ? 'In dit artikel' : 'In this article';
+      toc.appendChild(fold); toc.appendChild(ol);
       sections.forEach(function (h) {
-        var text = (h.innerText || h.textContent).replace(/\s*\{skip\}/, '').replace(/\s+/g, ' ').trim();
+        var text = h.textContent.replace(/\s+/g, ' ').trim();
         // a shareable address per section (#what-is-webflow), kept if the heading already has one
         if (!h.id) {
           var slug = text.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '') || 'section';
           var id = slug, n = 2;
-          while (used[id] || document.getElementById(id)) id = slug + '-' + n++;
+          while (used[id] || d.getElementById(id)) id = slug + '-' + n++;
           h.id = id;
         }
         used[h.id] = true;
-        var a = document.createElement('a');
+        var a = d.createElement('a'), label = d.createElement('span'), li = d.createElement('li');
         // the full address of this page + #section (what a bare "#section" resolves to anyway): Webflow's links script
         // skips links with a colon in them. A bare "#section" it measures on every scroll frame (jQuery offset, height and
         // :visible for every section, a sixth of the scrolling work in a profile) only to toggle w--current, which nothing styles
         a.href = location.href.split('#')[0] + '#' + h.id;
-        var label = document.createElement('span');
         label.textContent = text.replace(/^\d+[:.)]\s+/, '').split(/:\s/)[0]; // the whole heading, up to a colon: there is room for it here
         a.appendChild(label);
-        a.addEventListener('click', function (e) {
-          if (e.metaKey || e.ctrlKey || e.shiftKey || e.button > 0) return; // new tab / window keeps the plain link
-          e.preventDefault();
-          if (history.replaceState) history.replaceState(history.state, '', '#' + h.id);
-          postJumpTo(h);
-        });
-        var li = document.createElement('li');
         li.style.setProperty('--n', ol.children.length);
         li.appendChild(a);
         ol.appendChild(li);
       });
+      toc.open = matchMedia('(min-width: 1200px)').matches; // open next to the title from 1200px, folded below
+      side.appendChild(toc);
+    }
+    hero.appendChild(main); hero.appendChild(side);
+    container.appendChild(hero);
+
+    // the title in words: each rises out of its own line once html.rf-go starts the CSS sequence
+    var words = h1.textContent.trim().split(/\s+/);
+    if (words[0] && !q('.rf-w', h1)) {
+      h1.setAttribute('aria-label', h1.textContent.trim());
+      h1.textContent = '';
+      words.forEach(function (t, i) {
+        var outer = el('span', 'rf-w'), inner = d.createElement('span');
+        outer.setAttribute('aria-hidden', 'true');
+        inner.textContent = t;
+        inner.style.setProperty('--i', i);
+        outer.appendChild(inner);
+        h1.appendChild(outer);
+        if (i < words.length - 1) h1.appendChild(d.createTextNode(' '));
+      });
+    }
+    return true;
+  }
+
+  function rdPostRefresh() {
+    if (window.Webflow && Webflow.env && Webflow.env('editor') !== undefined) return;
+    // the head code of the template built the top before the first paint; after a page transition it hasn't, so then here
+    var fromHead = !!qs('.rf-hero');
+    if (!fromHead && !rdPostBuild(window.rdPostCard)) return;
+    var nl = /^\/nl(\/|$)/.test(location.pathname);
+
+    var article = qs('.post_richtext'), toc = qs('.rf-toc');
+    if (toc) {
+      qsa('a', toc).forEach(function (a) {
+        a.addEventListener('click', function (e) {
+          if (e.metaKey || e.ctrlKey || e.shiftKey || e.button > 0) return; // new tab / window keeps the plain link
+          var h = byId(a.hash.slice(1));
+          if (!h) return;
+          e.preventDefault();
+          if (history.replaceState) history.replaceState(history.state, '', '#' + h.id);
+          postJumpTo(h);
+        });
+      });
       // open next to the title from 1200px and it stays open there; folded below, and in step when the
       // window is resized or a tablet is turned
       var wide = window.matchMedia('(min-width: 1200px)');
-      toc.open = wide.matches;
       var follow = function () { toc.open = wide.matches; };
       if (wide.addEventListener) rdOn(wide, 'change', follow); // rdOn: a media query with a listener is kept by the browser, and with it this whole post, after the page has gone
       else if (wide.addListener) { wide.addListener(follow); rdUndo(function () { wide.removeListener(follow); }); }
       qs('summary', toc).addEventListener('click', function (e) { if (wide.matches) e.preventDefault(); });
-      side.appendChild(toc);
       // arriving with a section address (#what-is-webflow): go there once the page has settled
       if (location.hash.length > 1) {
         var target = document.getElementById(decodeURIComponent(location.hash.slice(1)));
@@ -4943,35 +4988,20 @@
         }
       }
     }
-    hero.appendChild(main); hero.appendChild(side);
-    container.appendChild(hero);
 
-    // ---- the opening: the title in words (each rises out of its own line), then html.rf-go starts the CSS sequence.
+    // ---- the opening: html.rf-go starts the CSS sequence. On a first load the head code has already set it.
     // After a page transition it waits until the transition has landed, so it plays on screen, not under the blocks
-    var words = h1.textContent.trim().split(/\s+/);
-    if (words.length && words[0] && !qs('.rf-w', h1)) {
-      h1.setAttribute('aria-label', h1.textContent.trim());
-      h1.textContent = '';
-      words.forEach(function (t, i) {
-        var outer = document.createElement('span'), inner = document.createElement('span');
-        outer.className = 'rf-w';
-        outer.setAttribute('aria-hidden', 'true');
-        inner.textContent = t;
-        inner.style.setProperty('--i', i);
-        outer.appendChild(inner);
-        h1.appendChild(outer);
-        if (i < words.length - 1) h1.appendChild(document.createTextNode(' '));
-      });
-    }
     var root = document.documentElement, waited = 0;
     rdUndo(function () { root.classList.remove('rf-go'); });
-    var startOpening = function () {
-      var landing = barbaOn && barba.transitions && barba.transitions.isRunning;
-      if (landing && waited++ < 600) return; // about ten seconds at most
-      gsap.ticker.remove(startOpening);
-      root.classList.add('rf-go');
-    };
-    rdTick(startOpening);
+    if (!fromHead) { // not "no rf-go yet": coming from another post, that one's is still on, and goes a moment later
+      var startOpening = function () {
+        var landing = barbaOn && barba.transitions && barba.transitions.isRunning;
+        if (landing && waited++ < 600) return; // about ten seconds at most
+        gsap.ticker.remove(startOpening);
+        root.classList.add('rf-go');
+      };
+      rdTick(startOpening);
+    }
 
     // ---- end of the page: the closing CTA is Rimbo's CTA_explore on the Blog posts template, then keep reading
     // keep reading: these are the highlighted posts, not this post's category, so the heading stays general
